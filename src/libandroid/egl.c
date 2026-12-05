@@ -119,8 +119,8 @@ EGLBoolean bionic_eglChooseConfig(EGLDisplay display, EGLint *attrib_list, EGLCo
 {
 	GdkDisplay *gdk_display = gtk_root_get_display(GTK_ROOT(window));
 
-	if (GDK_IS_X11_DISPLAY(gdk_display)) {
-		/* X11 supports pbuffers just fine */
+	if (GDK_IS_X11_DISPLAY(gdk_display) || !attrib_list) {
+		/* X11 supports pbuffers just fine; a NULL attrib_list means all defaults (EGL_SURFACE_TYPE = EGL_WINDOW_BIT) */
 		return eglChooseConfig(display, attrib_list, configs, config_size, num_config);
 	} else {
 		bool has_pbuffer_bit = false;
@@ -163,28 +163,42 @@ EGLSurface bionic_eglCreatePbufferSurface(EGLDisplay display, EGLConfig config, 
 		struct wl_surface *wayland_surface = wl_compositor_create_surface(wl_compositor);
 		EGLint width = 0;
 		EGLint height = 0;
-		EGLint *new_attrib_list = NULL;
+		size_t attrib_list_len = 0;
 		if (attrib_list) {
-			size_t attrib_list_len = 0;
-			for (EGLint *attr = (EGLint *)attrib_list; *attr != EGL_NONE; attr++)
-				attrib_list_len++;
-			new_attrib_list = malloc(attrib_list_len);
-			EGLint *new_attr_pos = new_attrib_list;
-			for (EGLint *attr = (EGLint *)attrib_list; *attr != EGL_NONE; attr += 2) {
-				if (*attr == EGL_WIDTH) {
+			for (const EGLint *attr = attrib_list; *attr != EGL_NONE; attr += 2)
+				attrib_list_len += 2;
+		}
+		EGLint *new_attrib_list = malloc(sizeof(EGLint) * (attrib_list_len + 1)); // +1 for EGL_NONE
+		EGLint *new_attr_pos = new_attrib_list;
+		for (const EGLint *attr = attrib_list; attr && *attr != EGL_NONE; attr += 2) {
+			switch (*attr) {
+				case EGL_WIDTH:
 					width = *(attr + 1);
-				} else if (*attr == EGL_HEIGHT) {
+					break;
+				case EGL_HEIGHT:
 					height = *(attr + 1);
-				} else {
+					break;
+				/* pbuffer-only attributes, eglCreateWindowSurface fails with EGL_BAD_ATTRIBUTE on them */
+				case EGL_LARGEST_PBUFFER:
+				case EGL_TEXTURE_FORMAT:
+				case EGL_TEXTURE_TARGET:
+				case EGL_MIPMAP_TEXTURE:
+					break;
+				default:
 					*new_attr_pos = *attr;
 					*(new_attr_pos + 1) = *(attr + 1);
 					new_attr_pos += 2;
-				}
 			}
-			*new_attr_pos = EGL_NONE;
 		}
+		*new_attr_pos = EGL_NONE;
+		/* pbuffer size defaults to 0x0, but wl_egl_window_create() refuses sizes below 1x1 */
+		if (width < 1)
+			width = 1;
+		if (height < 1)
+			height = 1;
 		struct wl_egl_window *egl_window = wl_egl_window_create(wayland_surface, width, height);
 		EGLSurface surface = eglCreateWindowSurface(display, config, (EGLNativeWindowType)egl_window, new_attrib_list);
+		free(new_attrib_list);
 		return surface;
 	}
 }
