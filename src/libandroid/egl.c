@@ -84,10 +84,29 @@ EGLBoolean bionic_eglPresentationTimeANDROID(EGLDisplay dpy, EGLSurface surface,
 	return EGL_TRUE;
 }
 
+EGLDisplay bionic_eglGetDisplay(EGLNativeDisplayType native_display);
+
+/*
+ * bionic_eglGetDisplay hands the app the same EGLDisplay that GTK renders with (same platform, same native
+ * display => same handle). If the app terminates it (SDL does when it quits), all of GTK's EGL contexts and
+ * surfaces die with it, and GTK aborts in libepoxy the next time it touches GL (at the latest when the window
+ * is destroyed). Since we own that display, keep it alive; the app's own objects are expected to be destroyed
+ * by the app anyway.
+ */
+EGLBoolean bionic_eglTerminate(EGLDisplay display)
+{
+	if (display != EGL_NO_DISPLAY && display == bionic_eglGetDisplay(EGL_DEFAULT_DISPLAY))
+		return EGL_TRUE;
+
+	return eglTerminate(display);
+}
+
 void (*bionic_eglGetProcAddress(char const *procname))(void)
 {
 	if (__unlikely__(!strcmp(procname, "eglPresentationTimeANDROID")))
 		return (void (*)(void))bionic_eglPresentationTimeANDROID;
+	if (__unlikely__(!strcmp(procname, "eglTerminate")))
+		return (void (*)(void))bionic_eglTerminate;
 
 	return eglGetProcAddress(procname);
 }
@@ -226,30 +245,39 @@ struct _ATLSurface {
 	GAsyncQueue *vsync;
 	GAsyncQueue *unused_buffers;
 	gboolean destroyed;
+	GdkGLContext *gtk_gl_context; // GTK-side context owning the textures that wrap our buffers, shared by all buffers
 };
 G_DECLARE_FINAL_TYPE(ATLSurface, atl_surface, ATL, SURFACE, GObject);
+G_DEFINE_TYPE(ATLSurface, atl_surface, G_TYPE_OBJECT)
 static void atl_surface_dispose(GObject *object)
 {
 	ATLSurface *atl_surface = ATL_SURFACE(object);
-	GdkGLContext *gtk_gl_context = gdk_surface_create_gl_context(gtk_native_get_surface(gtk_widget_get_native(GTK_WIDGET(atl_surface->surface_view_widget))), NULL);
-	gdk_gl_context_make_current(gtk_gl_context);
-	for (int i = 0; i < NUM_BUFFERS; i++) {
-		if (atl_surface->buffers[i].texture_builder) {
-			GLuint texture_id = gdk_gl_texture_builder_get_id(atl_surface->buffers[i].texture_builder);
-			glDeleteTextures(1, &texture_id);
-			g_object_unref(atl_surface->buffers[i].texture_builder);
+	/* The textures were created in our own GTK context, so delete them in that one. Creating a new context here
+	 * doesn't work once the window is gone (e.g. when the app finishes itself), and calling GL without a current
+	 * context makes libepoxy abort. If there is no context, no texture was ever created. */
+	if (atl_surface->gtk_gl_context) {
+		gdk_gl_context_make_current(atl_surface->gtk_gl_context);
+		for (int i = 0; i < NUM_BUFFERS; i++) {
+			if (atl_surface->buffers[i].texture_builder) {
+				GLuint texture_id = gdk_gl_texture_builder_get_id(atl_surface->buffers[i].texture_builder);
+				glDeleteTextures(1, &texture_id);
+			}
 		}
+		gdk_gl_context_clear_current();
 	}
-	g_async_queue_unref(atl_surface->unused_buffers);
-	g_async_queue_unref(atl_surface->vsync);
-	g_object_unref(atl_surface->surface_view_widget);
+	for (int i = 0; i < NUM_BUFFERS; i++)
+		g_clear_object(&atl_surface->buffers[i].texture_builder);
+	g_clear_object(&atl_surface->gtk_gl_context);
+	g_clear_pointer(&atl_surface->unused_buffers, g_async_queue_unref);
+	g_clear_pointer(&atl_surface->vsync, g_async_queue_unref);
+	g_clear_object(&atl_surface->surface_view_widget);
+	G_OBJECT_CLASS(atl_surface_parent_class)->dispose(object);
 }
 static void atl_surface_class_init(ATLSurfaceClass *class)
 {
 	G_OBJECT_CLASS(class)->dispose = atl_surface_dispose;
 }
 static void atl_surface_init(ATLSurface *self) {}
-G_DEFINE_TYPE(ATLSurface, atl_surface, G_TYPE_OBJECT)
 
 /*
  * Android exports eglCreateImageKHR (with EGLAttrib) as a direct libEGL.so symbol,
@@ -442,7 +470,20 @@ static gboolean queue_texture(gpointer data)
 	struct atl_surface_buffer *buffer = atl_surface->front_buffer;
 	if (!buffer->texture_builder) {
 		GLuint texture_id;
-		GdkGLContext *gtk_gl_context = gdk_surface_create_gl_context(gtk_native_get_surface(gtk_widget_get_native(GTK_WIDGET(atl_surface->surface_view_widget))), NULL);
+		/* one context per surface is enough; every GdkGLContext is a full EGL context (memory) */
+		if (!atl_surface->gtk_gl_context) {
+			GtkNative *native = gtk_widget_get_native(GTK_WIDGET(atl_surface->surface_view_widget));
+			if (native)
+				atl_surface->gtk_gl_context = gdk_surface_create_gl_context(gtk_native_get_surface(native), NULL);
+			if (!atl_surface->gtk_gl_context || !gdk_gl_context_realize(atl_surface->gtk_gl_context, NULL)) {
+				/* the widget is not in a window (anymore), nothing to show the frame in; give the buffer back */
+				g_clear_object(&atl_surface->gtk_gl_context);
+				g_async_queue_push(atl_surface->unused_buffers, buffer);
+				g_object_unref(atl_surface);
+				return G_SOURCE_REMOVE;
+			}
+		}
+		GdkGLContext *gtk_gl_context = atl_surface->gtk_gl_context;
 		gdk_gl_context_make_current(gtk_gl_context);
 		glGenTextures(1, &texture_id);
 		glBindTexture(GL_TEXTURE_2D, texture_id);
