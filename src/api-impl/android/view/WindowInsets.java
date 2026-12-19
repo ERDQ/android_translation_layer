@@ -25,6 +25,15 @@ public class WindowInsets {
 		return this;
 	}
 
+	/* all insets are 0 here, so insetting doesn't change anything */
+	public WindowInsets inset(int left, int top, int right, int bottom) {
+		return this;
+	}
+
+	public WindowInsets inset(Insets insets) {
+		return this;
+	}
+
 	public int getSystemWindowInsetLeft() {
 		return 0;
 	}
