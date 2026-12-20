@@ -3548,7 +3548,11 @@ public class PackageManager {
 	 * @throws IllegalArgumentException if the named package does not exist.
 	 */
 	public int getApplicationEnabledSetting(String packageName) {
-		return -1;
+		// -1 is not a valid state; AOSP returns the stored state (DEFAULT unless changed)
+		// and throws for packages it doesn't know about.
+		if (ATLLoadedAppManager.getPackageFromPackageName(packageName) == null)
+			throw new IllegalArgumentException("Unknown package: " + packageName);
+		return COMPONENT_ENABLED_STATE_DEFAULT;
 	}
 
 	/**

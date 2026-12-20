@@ -252,6 +252,7 @@ public final class ATLLoadedApp {
 			return null;
 		}
 		final String className = component.getClassName();
+		final ComponentName resolvedComponent = component;
 
 		new Handler(Looper.getMainLooper()).post(new Runnable() {
 			@Override
@@ -269,7 +270,7 @@ public final class ATLLoadedApp {
 					}
 
 					if (serviceConnection != null) {
-						serviceConnection.onServiceConnected(intent.getComponent(), service.onBind(intent));
+						serviceConnection.onServiceConnected(resolvedComponent, service.onBind(intent));
 					} else {
 						service.onStartCommand(intent, 0, 0);
 					}
