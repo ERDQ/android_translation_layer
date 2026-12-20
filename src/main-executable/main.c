@@ -397,7 +397,8 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
 		const char *user_data_dir = g_get_user_data_dir();
 		if (user_data_dir) {
 			app_data_dir_base = g_strdup_printf("%s/android_translation_layer", user_data_dir);
-			ret = mkdir(app_data_dir_base, DEFFILEMODE | S_IXUSR | S_IXGRP | S_IXOTH);
+			// ~/.local/share itself may not exist yet (e.g. on a fresh account)
+			ret = g_mkdir_with_parents(app_data_dir_base, DEFFILEMODE | S_IXUSR | S_IXGRP | S_IXOTH);
 			if (ret) {
 				if (errno != EEXIST) {
 					fprintf(stderr, "error: ANDROID_APP_DATA_DIR not set, and the default directory (%s) couldn't be created (error: %s)\n", app_data_dir_base, strerror(errno));
@@ -415,7 +416,8 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
 	// !IMPORTANT! Unity can't comprehend that a directory name could end in .apk, so we have to avoid that here by adding `_`
 	app_data_dir = g_strdup_printf("%s/%s_/", app_data_dir_base, apk_name);
 
-	ret = mkdir(app_data_dir, DEFFILEMODE | S_IXUSR | S_IXGRP | S_IXOTH);
+	// ANDROID_APP_DATA_DIR may point to a directory that doesn't exist yet
+	ret = g_mkdir_with_parents(app_data_dir, DEFFILEMODE | S_IXUSR | S_IXGRP | S_IXOTH);
 	if (ret && errno != EEXIST) {
 		fprintf(stderr, "can't create app data dir %s (%s)\n", app_data_dir, strerror(errno));
 		exit(1);
@@ -572,8 +574,6 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
 			exit(1);
 		}
 
-		XdpPortal *portal = xdp_portal_new();
-
 		const char *app_label = _CSTRING(J__Application__get_app_label(env, application_object));
 		if ((*env)->ExceptionCheck(env))
 			(*env)->ExceptionDescribe(env);
@@ -617,7 +617,7 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
 
 		gchar *dest_name = g_strdup_printf("%s.apk", package_name);
 		GFile *dest = g_file_new_build_filename(app_data_dir_base, "_installed_apks_", d->install_internal ? dest_name : apk_name, NULL);
-		free(dest_name);
+		g_free(dest_name);
 		printf("installing %s to %s\n", apk_name, g_file_get_path(dest));
 		g_file_make_directory(g_file_get_parent(dest), NULL, NULL);
 		GError *err = NULL;
@@ -670,6 +670,17 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
 		cb_data->desktop_file_id = g_strdup_printf("%s.desktop", package_name);
 		cb_data->desktop_entry = g_string_free(desktop_entry, FALSE);
 		printf("installing %s\n\n%s\n", cb_data->desktop_file_id, cb_data->desktop_entry);
+		/* xdp_portal_new() aborts the whole process when there is no D-Bus session
+		 * (e.g. when running over ssh), so only create the portal here, where it is
+		 * actually needed, and fail gracefully. --install-internal doesn't need it at all. */
+		GError *portal_err = NULL;
+		XdpPortal *portal = xdp_portal_initable_new(&portal_err);
+		if (!portal) {
+			fprintf(stderr, "error: can't create the desktop entry, the desktop portal is not available (%s)\n"
+			                "the apk was copied to %s, you can still launch it from there\n",
+			        portal_err ? portal_err->message : "unknown error", g_file_get_path(dest));
+			exit(1);
+		}
 		xdp_portal_dynamic_launcher_prepare_install(portal, NULL, app_label, icon_serialized, XDP_LAUNCHER_APPLICATION, NULL, TRUE, TRUE, NULL, dynamic_launcher_ready_callback, cb_data);
 		return;
 	}
