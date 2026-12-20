@@ -1,6 +1,7 @@
 package android.content;
 
 import android.atl.ATLLoadedApp;
+import android.atl.ATLLoadedAppManager;
 import android.atl.ATLMediaContentProvider;
 import android.atl.ATLProvider;
 import android.atl.annotation.Export;
@@ -37,21 +38,31 @@ public abstract class ContentProvider {
 				System.out.println("not creating provider " + provider_parsed.className + ", it wants to be started in a new process (" + process_name + ")");
 				continue;
 			}
-			atl_providers.put(provider_parsed.info.authority,
-			                  new ATLProvider(primary, provider_parsed));
+			ATLProvider atlProvider = new ATLProvider(primary, provider_parsed);
+			// android:authorities can hold several authorities separated by ';'
+			for (String authority : provider_parsed.info.authority.split(";"))
+				atl_providers.put(authority, atlProvider);
 		}
 		// getContentProvider() initializes the content providers,
 		// we also opportunistically remove the ones that failed to load
 		atl_providers.values().removeIf(new Predicate<ATLProvider>() {
 			@Override
 			public boolean test(ATLProvider atlProvider) {
-				return atlProvider.getContentProvider() == null;
+				return atlProvider == null || atlProvider.getContentProvider() == null;
 			}
 		});
 	}
 
 	static ContentProvider atl_get_content_provider(String authority) {
-		ATLProvider atlProvider = atl_providers.get(authority);
+		ATLProvider atlProvider;
+		synchronized (atl_providers) {
+			atlProvider = atl_providers.get(authority);
+			if (atlProvider == null && !atl_providers.containsKey(authority)) {
+				// not one of the app's own providers, maybe one of (installed) Play services
+				atlProvider = ATLLoadedAppManager.findPlayServicesProvider(authority);
+				atl_providers.put(authority, atlProvider); // also remember misses
+			}
+		}
 		return atlProvider == null ? null : atlProvider.getContentProvider();
 	}
 
