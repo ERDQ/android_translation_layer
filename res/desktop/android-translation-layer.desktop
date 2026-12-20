@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Android Translation Layer
+GenericName=Android app runner
+Comment=Run Android apps (.apk files)
+Exec=android-translation-layer %f
+Icon=android-translation-layer
+Terminal=false
+NoDisplay=true
+MimeType=application/vnd.android.package-archive;
+Categories=Utility;

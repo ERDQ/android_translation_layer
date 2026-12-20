@@ -387,6 +387,14 @@ static void open(GtkApplication *app, GFile **files, gint nfiles, const gchar *h
 		*strrchr(libart_so_full_path, '/') = '\0'; // now we should have something like /usr/lib64/art
 		dex_install_dir = g_strdup_printf("%s/%s", libart_so_full_path, REL_DEX_INSTALL_PATH);
 		free(libart_so_full_path);
+		/* art_standalone and ATL can have different libdirs (e.g. lib vs lib/x86_64-linux-gnu
+		 * on Debian/Ubuntu), in which case our jars aren't next to libart; use our own one then */
+		char *atl_dex_dir = g_strdup_printf("%s/android_translation_layer", dex_install_dir);
+		if (!g_file_test(atl_dex_dir, G_FILE_TEST_IS_DIR) && !getenv("RUN_FROM_BUILDDIR")) {
+			g_free(dex_install_dir);
+			dex_install_dir = g_strdup(INSTALL_LIBDIR "/java/dex");
+		}
+		g_free(atl_dex_dir);
 	} else {
 		fprintf(stderr, "error: couldn't find art install path\n");
 		exit(1);

@@ -10,6 +10,9 @@ cc = meson.get_compiler('c')
 dir_base = meson.current_source_dir()
 builddir_base = meson.current_build_dir()
 libart_dep = dependency('art-standalone')
+# art_standalone installs its libs to <its libdir>/art, which isn't necessarily our libdir
+# (e.g. lib vs lib/x86_64-linux-gnu on Debian), so take the path from its pkg-config file
+art_libdir = libart_dep.get_variable(pkgconfig: 'libdir') / 'art'
 libdl_bio_dep = [
 	cc.find_library('dl_bio')
 ]
@@ -94,6 +97,12 @@ install_data([
              	'res/fonts.xml'
              ],
              install_dir: join_paths(get_option('prefix'), get_option('datadir')) + '/atl/system/etc')
+
+# open .apk files with ATL from file managers (double click / "Open with")
+install_data('res/desktop/android-translation-layer.desktop',
+             install_dir: get_option('datadir') / 'applications')
+install_data('doc/logo.svg', rename: 'android-translation-layer.svg',
+             install_dir: get_option('datadir') / 'icons/hicolor/scalable/apps')
 
 #tools
 subdir('tools/jni_upcall_gen')
@@ -238,7 +247,7 @@ libtranslationlayer_so = shared_library('translation_layer_main', [
                                                                   include_directories: shared_includes_dir,
                                                                   install: true,
                                                                   install_dir : get_option('libdir') / 'java/dex/android_translation_layer/natives',
-                                                                  install_rpath: '$ORIGIN/:' + get_option('prefix') / get_option('libdir') / 'art',
+                                                                  install_rpath: '$ORIGIN/:' + art_libdir,
                                                                   dependencies: [
                                                                         extra_deps,
                                                                   	dependency('gtk4', version: '>=4.14'), dependency('gl'), dependency('egl'), dependency('wayland-client'), dependency('jni'),
@@ -273,8 +282,9 @@ executable('android-translation-layer', [
                                         link_args: [
                                         	'-rdynamic'
                                         ],
-                                        install_rpath: get_option('prefix') / get_option('libdir') / 'art' + ':' +
+                                        install_rpath: art_libdir + ':' +
                                                        get_option('prefix') / get_option('libdir') / 'java/dex/android_translation_layer/natives',
                                         c_args: [
-						'-DINSTALL_DATADIR="'+join_paths(get_option('prefix'), get_option('datadir'))+'"'
+						'-DINSTALL_DATADIR="'+join_paths(get_option('prefix'), get_option('datadir'))+'"',
+						'-DINSTALL_LIBDIR="'+join_paths(get_option('prefix'), get_option('libdir'))+'"'
                                         ])
