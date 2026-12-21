@@ -119,7 +119,11 @@ public final class ATLLoadedAppManager {
 			}
 			Slog.i(TAG, "Attempting to load " + packageName + " into " + ATLLoadedApp.getPrimaryApplication().pkg.packageName);
 			File installed_apk_location = new File(ATLPaths.installed_apks_dir, packageName + ".apk");
-			File installed_lib_location = new File(ATLPaths.app_data_dir_base, packageName + "_/lib");
+			// When an installed apk ([package].apk in _installed_apks_) runs on its own, main.c names its
+			// data dir after the apk file plus '_', so its native libs end up in "[package].apk_/lib".
+			File installed_lib_location = new File(ATLPaths.app_data_dir_base, packageName + ".apk_/lib");
+			if (!installed_lib_location.isDirectory())
+				installed_lib_location = new File(ATLPaths.app_data_dir_base, packageName + "_/lib");
 			if (!installed_apk_location.isFile()) {
 				if (ATLLoadedApp.play_services.contains(packageName)) {
 					return loadGStub(packageName);
@@ -141,6 +145,33 @@ public final class ATLLoadedAppManager {
 			}
 		}
 		return app;
+	}
+
+	/**
+	 * Find a content provider of an installed Play services implementation (e.g. microG's
+	 * GServices or Chimera provider), so that apps querying it don't just get null.
+	 * The built-in gstub has no providers, so only installed apks are looked at.
+	 */
+	@Nullable
+	public static ATLProvider findPlayServicesProvider(String authority) {
+		for (String packageName : ATLLoadedApp.play_services) {
+			if (!new File(ATLPaths.installed_apks_dir, packageName + ".apk").isFile())
+				continue;
+			ATLLoadedApp app = getAppFromPackageName(packageName);
+			if (app == null)
+				continue;
+			for (PackageParser.Provider provider : app.pkg.providers) {
+				if (provider.info.authority == null)
+					continue;
+				for (String providerAuthority : provider.info.authority.split(";")) {
+					if (providerAuthority.equals(authority)) {
+						Slog.i(TAG, "using provider " + authority + " from " + packageName);
+						return new ATLProvider(app, provider);
+					}
+				}
+			}
+		}
+		return null;
 	}
 
 	private static boolean isPackageVisible(String sourcePackageName, String targetPackageName) {

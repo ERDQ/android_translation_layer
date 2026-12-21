@@ -59,6 +59,10 @@ static void android_layout_measure(GtkLayoutManager *layout_manager, GtkWidget *
 		*minimum = widthMeasureSpec && !heightMeasureSpec ? *natural
 		                                                  : J__View__getSuggestedMinimumHeight(env, layout->view);
 	}
+	if ((*env)->ExceptionCheck(env)) {
+		atl_exception_describe_and_clear(env);
+		*minimum = *natural = 0;
+	}
 	if (*natural < *minimum)
 		*natural = *minimum;
 
@@ -81,7 +85,7 @@ static void android_layout_allocate(GtkLayoutManager *layout_manager, GtkWidget 
 
 	J__View__layoutInternal(env, layout->view, width, height);
 	if ((*env)->ExceptionCheck(env))
-		(*env)->ExceptionDescribe(env);
+		atl_exception_describe_and_clear(env);
 }
 
 static GtkSizeRequestMode android_layout_get_request_mode(GtkLayoutManager *layout_manager, GtkWidget *widget)

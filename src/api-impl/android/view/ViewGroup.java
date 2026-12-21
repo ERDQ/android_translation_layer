@@ -471,17 +471,6 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
 
 	public void focusableViewAvailable(View v) {}
 
-	@Override
-	public void setGravity(int gravity) {
-		super.setGravity(gravity);
-		// update children as necessary
-		for (View child : children) {
-			LayoutParams params = child.getLayoutParams();
-			if (params.gravity == -1)
-				child.setLayoutParams(params);
-		}
-	}
-
 	protected void setChildrenDrawingOrderEnabled(boolean enabled) {}
 
 	public void requestDisallowInterceptTouchEvent(boolean disallowIntercept) {
@@ -643,6 +632,8 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
 
 	public boolean isTransitionGroup() { return false; }
 
+	public void setTransitionGroup(boolean isTransitionGroup) {}
+
 	public static class LayoutParams {
 		public static final int FILL_PARENT = -1;
 		public static final int MATCH_PARENT = -1;
@@ -650,8 +641,6 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
 
 		public int width = 0;
 		public int height = 0;
-		public float weight = 0;
-		public int gravity = -1;
 
 		public LayoutParams() {
 			// FIXME
@@ -662,18 +651,9 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
 			this.height = height;
 		}
 
-		public LayoutParams(int width, int height, float weight) {
-			this.width = width;
-			this.height = height;
-			this.weight = weight;
-		}
-
 		public LayoutParams(Context context, AttributeSet attrs) {
 			TypedArray a = context.obtainStyledAttributes(attrs, R.styleable.ViewGroup_Layout);
 			setBaseAttributes(a, R.styleable.ViewGroup_Layout_layout_width, R.styleable.ViewGroup_Layout_layout_height);
-			a.recycle();
-			a = context.obtainStyledAttributes(attrs, new int[] {android.R.attr.layout_gravity});
-			gravity = a.getInt(0, -1);
 			a.recycle();
 		}
 
@@ -708,10 +688,6 @@ public class ViewGroup extends View implements ViewParent, ViewManager {
 
 		public MarginLayoutParams(int width, int height) {
 			super(width, height);
-		}
-
-		public MarginLayoutParams(int width, int height, float weight) {
-			super(width, height, weight);
 		}
 
 		public MarginLayoutParams(Context context, AttributeSet attributeSet) {

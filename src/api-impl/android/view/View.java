@@ -1082,6 +1082,9 @@ public class View implements Drawable.Callback {
 			visibility = VISIBILITY_FLAGS[a.getInt(com.android.internal.R.styleable.View_visibility, 0)];
 			native_setVisibility(widget, visibility, alpha, atl_enabled);
 		}
+		if (a.hasValue(com.android.internal.R.styleable.View_clickable)) {
+			clickable = a.getBoolean(com.android.internal.R.styleable.View_clickable, true);
+		}
 
 		if (a.hasValue(com.android.internal.R.styleable.View_minWidth))
 			minWidth = a.getDimensionPixelSize(com.android.internal.R.styleable.View_minWidth, 0);
@@ -1247,10 +1250,6 @@ public class View implements Drawable.Callback {
 		}
 		params.resolveLayoutDirection(getLayoutDirection());
 
-		int gravity = params.gravity;
-		if (gravity == -1 && parent instanceof View)
-			gravity = ((View)parent).gravity;
-
 		int leftMargin = 0;
 		int topMargin = 0;
 		int rightMargin = 0;
@@ -1262,7 +1261,7 @@ public class View implements Drawable.Callback {
 			bottomMargin = ((ViewGroup.MarginLayoutParams)params).bottomMargin;
 		}
 
-		native_setLayoutParams(widget, params.width, params.height, gravity, params.weight, leftMargin, topMargin, rightMargin, bottomMargin);
+		native_setLayoutParams(widget, params.width, params.height, leftMargin, topMargin, rightMargin, bottomMargin);
 
 		layout_params = params;
 	}
@@ -1288,16 +1287,13 @@ public class View implements Drawable.Callback {
 	private OnTouchListener on_touch_listener = null;
 
 	@Export
-	public boolean onTouchEventInternal(MotionEvent event, boolean handle_gestures) {
+	public boolean onTouchEventInternal(MotionEvent event) {
 		boolean handled = false;
 		if (on_touch_listener != null)
 			handled = on_touch_listener.onTouch(this, event);
 
 		if (!handled)
 			handled = onTouchEvent(event);
-
-		if (handle_gestures && !handled && event.getAction() == MotionEvent.ACTION_UP)
-			handled = performClick();
 
 		return handled;
 	}
@@ -1369,7 +1365,7 @@ public class View implements Drawable.Callback {
 	}
 
 	protected native long native_constructor(Context context, AttributeSet attrs); // will create a custom GtkWidget with a custom drawing function
-	public native void native_setLayoutParams(long widget, int width, int height, int gravity, float weight, int leftMargin, int topMargin, int rightMargin, int bottomMargin);
+	public native void native_setLayoutParams(long widget, int width, int height, int leftMargin, int topMargin, int rightMargin, int bottomMargin);
 	protected native void native_destructor(long widget);
 	/**
 	 * We decide between simple widgets which handles MEASURE_SPEC_AT_MOST the same way as
@@ -1394,7 +1390,7 @@ public class View implements Drawable.Callback {
 	/* should be called from onTouchEvent() of GtkWidget implementations */
 	protected native boolean native_gtkEventPropagation();
 	/* used by the DecorView to register a GtkEventController and wire it to dispatchTouchEvent() */
-	protected native void native_registerTouchEventPropagation(long widget);
+	public native void native_registerTouchEventPropagation(long widget);
 
 	// --- stubs
 

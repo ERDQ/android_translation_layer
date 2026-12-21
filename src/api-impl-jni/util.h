@@ -12,6 +12,19 @@ extern JavaVM *jvm;
 
 JNIEnv *get_jni_env(void);
 
+/* Print and clear a pending Java exception.
+ * Unlike HotSpot, ART's ExceptionDescribe() re-raises the exception after printing it,
+ * so on its own it leaves the exception pending and the next JNI call (with CheckJNI)
+ * aborts the whole process. Use this in GTK callbacks and other places where there
+ * is no Java caller that the exception could propagate to. */
+static inline void atl_exception_describe_and_clear(JNIEnv *env)
+{
+	if ((*env)->ExceptionCheck(env)) {
+		(*env)->ExceptionDescribe(env);
+		(*env)->ExceptionClear(env);
+	}
+}
+
 const char *attribute_set_get_string(JNIEnv *env, jobject attrs, char *attribute, char *schema);
 int attribute_set_get_int(JNIEnv *env, jobject attrs, char *attribute, char *schema, int default_value);
 void extract_from_apk(const char *path, const char *target);

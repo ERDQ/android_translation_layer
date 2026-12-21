@@ -501,9 +501,17 @@ static inline __attribute__((__always_inline__)) XrResult xr_lazy_call(char *fun
 {
 	if (!openxr_loader_handle) {
 		openxr_loader_handle = dlopen("libopenxr_loader.so.1", RTLD_LAZY);
+		if (!openxr_loader_handle) {
+			fprintf(stderr, "%s: failed to load OpenXR loader: %s\n", func_name, dlerror());
+			return XR_ERROR_RUNTIME_UNAVAILABLE;
+		}
 	}
 
 	xr_func func = dlsym(openxr_loader_handle, func_name);
+	if (!func) {
+		fprintf(stderr, "%s: not found in OpenXR loader: %s\n", func_name, dlerror());
+		return XR_ERROR_FUNCTION_UNSUPPORTED;
+	}
 	return func(__builtin_va_arg_pack());
 }
 
@@ -545,6 +553,8 @@ XrResult bionic_xrCreateSession(XrInstance instance, XrSessionCreateInfo *create
 XrResult bionic_xrGetInstanceProperties(XrInstance instance, XrInstanceProperties *instanceProperties)
 {
 	XrResult ret = xr_lazy_call("xrGetInstanceProperties", instance, instanceProperties);
+	if (XR_FAILED(ret))
+		return ret;
 
 	strncat(instanceProperties->runtimeName, " (With ATL meta-layer)",
 	        XR_MAX_RUNTIME_NAME_SIZE - 1 - strlen(instanceProperties->runtimeName));
