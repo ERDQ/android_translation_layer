@@ -53,6 +53,13 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
 	private boolean paused = false;
 	private CharSequence title = null;
 	List<Fragment> fragments = new ArrayList<>();
+	/* How far fragments may be moved: like AOSP's FragmentController, fragments added later only catch up
+	 * to the state the activity is in, and onActivityCreated only happens after the activity's onCreate returned */
+	static final int FRAGMENT_HOST_INITIALIZING = 0;
+	static final int FRAGMENT_HOST_ACTIVITY_CREATED = 1;
+	static final int FRAGMENT_HOST_STARTED = 2;
+	static final int FRAGMENT_HOST_RESUMED = 3;
+	int fragmentHostState = FRAGMENT_HOST_INITIALIZING;
 	boolean destroyed = false;
 	private boolean finishing = false;
 
@@ -150,7 +157,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
 	protected void onCreate(Bundle savedInstanceState) {
 		Slog.i(TAG, "- onCreate - yay!");
 
-		for (Fragment fragment : fragments) {
+		for (Fragment fragment : new ArrayList<>(fragments)) {
 			fragment.onCreate(savedInstanceState);
 		}
 
@@ -168,7 +175,8 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
 		Slog.i(TAG, "- onStart - yay!");
 		window.setTitle(title);
 
-		for (Fragment fragment : fragments) {
+		fragmentHostState = FRAGMENT_HOST_STARTED;
+		for (Fragment fragment : new ArrayList<>(fragments)) {
 			fragment.onStart();
 		}
 
@@ -185,7 +193,8 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
 	protected void onResume() {
 		Slog.i(TAG, "- onResume - yay!");
 
-		for (Fragment fragment : fragments) {
+		fragmentHostState = FRAGMENT_HOST_RESUMED;
+		for (Fragment fragment : new ArrayList<>(fragments)) {
 			fragment.onResume();
 		}
 
@@ -203,7 +212,8 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
 	protected void onPause() {
 		Slog.i(TAG, "- onPause - yay!");
 
-		for (Fragment fragment : fragments) {
+		fragmentHostState = FRAGMENT_HOST_STARTED;
+		for (Fragment fragment : new ArrayList<>(fragments)) {
 			fragment.onPause();
 		}
 
@@ -215,7 +225,8 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
 	protected void onStop() {
 		Slog.i(TAG, "- onStop - yay!");
 
-		for (Fragment fragment : fragments) {
+		fragmentHostState = FRAGMENT_HOST_ACTIVITY_CREATED;
+		for (Fragment fragment : new ArrayList<>(fragments)) {
 			fragment.onStop();
 		}
 
@@ -226,7 +237,7 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
 	protected void onDestroy() {
 		Slog.i(TAG, "- onDestroy - yay!");
 
-		for (Fragment fragment : fragments) {
+		for (Fragment fragment : new ArrayList<>(fragments)) {
 			fragment.onDestroy();
 		}
 
@@ -618,6 +629,14 @@ public class Activity extends ContextThemeWrapper implements Window.Callback, La
 	/* called from native code around the lifecycle methods, like the ones in AOSP's Activity */
 	@Export
 	private void dispatchActivityPostCreated() {
+		/* onCreate has returned (AOSP: Activity.performCreate -> mFragments.dispatchActivityCreated()) */
+		fragmentHostState = FRAGMENT_HOST_ACTIVITY_CREATED;
+		for (Fragment fragment : new ArrayList<>(fragments)) {
+			if (!fragment.activityCreatedDispatched) {
+				fragment.activityCreatedDispatched = true;
+				fragment.onActivityCreated(null);
+			}
+		}
 		for (Application.ActivityLifecycleCallbacks callback : getLifecycleCallbacks())
 			callback.onActivityPostCreated(this, null);
 	}

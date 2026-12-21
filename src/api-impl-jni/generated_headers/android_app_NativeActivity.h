@@ -23,6 +23,14 @@ extern "C" {
 #define android_app_NativeActivity_RESULT_CANCELED 0L
 #undef android_app_NativeActivity_RESULT_OK
 #define android_app_NativeActivity_RESULT_OK -1L
+#undef android_app_NativeActivity_FRAGMENT_HOST_INITIALIZING
+#define android_app_NativeActivity_FRAGMENT_HOST_INITIALIZING 0L
+#undef android_app_NativeActivity_FRAGMENT_HOST_ACTIVITY_CREATED
+#define android_app_NativeActivity_FRAGMENT_HOST_ACTIVITY_CREATED 1L
+#undef android_app_NativeActivity_FRAGMENT_HOST_STARTED
+#define android_app_NativeActivity_FRAGMENT_HOST_STARTED 2L
+#undef android_app_NativeActivity_FRAGMENT_HOST_RESUMED
+#define android_app_NativeActivity_FRAGMENT_HOST_RESUMED 3L
 /*
  * Class:     android_app_NativeActivity
  * Method:    loadNativeCode

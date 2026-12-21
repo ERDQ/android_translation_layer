@@ -80,8 +80,15 @@ public class FragmentTransaction {
 			container.addView(fragment.view);
 		}
 		fragment.onViewCreated(fragment.view, null);
-		fragment.onActivityCreated(null);
-		fragment.onStart();
-		fragment.onResume();
+		/* only bring the fragment up to the state of the activity; the rest happens when the activity gets there
+		 * (e.g. androidx's ReportFragment, added during onCreate, must not report ON_START/ON_RESUME from onCreate) */
+		if (activity.fragmentHostState >= Activity.FRAGMENT_HOST_ACTIVITY_CREATED) {
+			fragment.activityCreatedDispatched = true;
+			fragment.onActivityCreated(null);
+		}
+		if (activity.fragmentHostState >= Activity.FRAGMENT_HOST_STARTED)
+			fragment.onStart();
+		if (activity.fragmentHostState >= Activity.FRAGMENT_HOST_RESUMED)
+			fragment.onResume();
 	}
 }

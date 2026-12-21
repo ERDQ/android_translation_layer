@@ -11,6 +11,7 @@ public class Fragment {
 	Activity activity;
 	View view;
 	int containerViewId;
+	boolean activityCreatedDispatched; // onActivityCreated() was called
 
 	public static Fragment instantiate(Context context, String fname, Bundle args) {
 		try {
